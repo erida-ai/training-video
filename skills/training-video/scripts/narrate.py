@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Voices a whole video: audio/txt/<id>.txt → audio/<id>.wav (+ .log), then voices.py.
+"""Voices a whole video: audio/txt/<id>.txt → audio/<id>.wav (+ .log), then the report.
 
-The reference line (video.json "ref", else the first id) is generated first; every other line is checked against it.
-Lines whose log already says check=clean with the current setup are skipped unless --force.
+There is nothing to listen to and nothing to compare: bgmtts says the text the same way every time, in the voice
+of video.json. A line whose log already says voice=… speed=… of video.json is skipped unless --force (a changed
+text is picked up by lines.py, which removes the wav and the log).
 
 Usage: narrate.py <video dir> [--only id …] [--sample N] [--force] [--jobs 6]
-  --sample N   only the reference and the next N-1 lines — the voice sample for approval
-  --only       just these lines (e.g. the REDO list of voices.py), against the same reference
+  --sample N   only the first N lines — the voice sample for approval
+  --only       just these lines (e.g. the REDO list of the report) in the same voice
 """
 import argparse
 import os
@@ -21,24 +22,23 @@ import voices
 HERE = Path(__file__).resolve().parent
 
 
-def run(video, i, ref):
+def run(video, i):
     audio = video / "audio"
     cmd = [sys.executable, "-B", str(HERE / "tts.py"), str(audio / "txt" / f"{i}.txt"), str(audio / f"{i}.wav")]
-    if ref and ref != i:
-        cmd += ["--ref", str(audio / f"{ref}.wav")]
     with open(audio / f"{i}.log", "w", encoding="utf-8") as log:
-        # the child writes Cyrillic into the log; TV_PROJECT (set by video_config) carries the project's key
+        # the child writes Cyrillic into the log; TV_PROJECT carries the project for the report
         r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUTF8": "1"})
     tail = (audio / f"{i}.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1:] or [""]
     status = "ok" if r.returncode == 0 else "FAIL"
-    print(f"{status} {i}: {tail[0][-160:]}", flush=True)
+    print(f"{status} {i}: …{tail[0][-160:]}", flush=True)
     return r.returncode == 0
 
 
-def clean(video, i):
+def fresh(video, i, voice, speed):
+    """The wav is there and was made in the voice and speed this video uses now."""
     log = video / "audio" / f"{i}.log"
     text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-    return voices.LINE.search(text) and "check=clean" in text
+    return (video / "audio" / f"{i}.wav").exists() and f"voice={voice} speed={float(speed):g} " in text
 
 
 def main():
@@ -54,19 +54,21 @@ def main():
     ids = sorted(x.stem for x in (video / "audio" / "txt").glob("*.txt"))
     if not ids:
         raise SystemExit(f"no lines in {video}/audio/txt — write the script first")
-    ref = cfg.get("ref") or ids[0]
-    print(f"access: {tvlib.describe_access()}; lang={cfg['lang']} voice={cfg['voice']} ref={ref}", flush=True)
-    todo = a.only or ([ref] + [i for i in ids if i != ref][: (a.sample - 1)] if a.sample else ids)
-    if not a.force and not a.only:
-        todo = [i for i in todo if not clean(video, i)]
-    if ref in todo or not (video / "audio" / f"{ref}.wav").exists():
-        if not run(video, ref, None):
-            raise SystemExit("the reference line failed — fix it first (see its log)")
-        todo = [i for i in todo if i != ref]
-    with ThreadPoolExecutor(a.jobs) as pool:
-        list(pool.map(lambda i: run(video, i, ref), todo))
+    print(f"voice: {cfg['voice']} (bgmtts, на този компютър, без цена); speed={float(cfg['speed']):g}; "
+          f"lang={cfg['lang']}", flush=True)
+    todo = a.only or (ids[: a.sample] if a.sample else ids)
     if a.sample:
-        print(f"sample ready: {' '.join(str(video / 'audio' / f'{i}.wav') for i in [ref] + todo)}")
+        # several lines in parallel would muddle how fast the first one sounds: make the first one first
+        ok = run(video, todo[0])
+        if not ok:
+            raise SystemExit("the first line failed — see its log")
+        todo = todo[1:]
+    if not a.force:
+        todo = [i for i in todo if not fresh(video, i, cfg["voice"], cfg["speed"])]
+    with ThreadPoolExecutor(a.jobs) as pool:
+        list(pool.map(lambda i: run(video, i), todo))
+    if a.sample:
+        print(f"sample ready: {' '.join(str(video / 'audio' / f'{i}.wav') for i in ids[: a.sample])}")
         return
     sys.exit(1 if voices.report(video) else 0)
 

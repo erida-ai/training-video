@@ -39,7 +39,7 @@ function load(dir) {
   const script = readJson(path.join(dir, 'script.json'));
   const lang = readJson(path.join(SKILL, 'languages', cfg.lang + '.json'));
   const own = path.join(dir, 'theme');
-  const themeDir = fs.existsSync(path.join(own, 'theme.json')) ? own : path.join(PLUGIN, 'themes', cfg.theme);
+  const themeDir = fs.existsSync(path.join(own, 'theme.json')) ? own : path.join(fs.existsSync(path.join(SKILL, 'themes')) ? SKILL : PLUGIN, 'themes', cfg.theme);
   if (!fs.existsSync(path.join(themeDir, 'theme.json'))) throw new Error(`no theme "${cfg.theme}" (${themeDir})`);
   return { dir, cfg, lang, chapters: script.chapters, theme: readJson(path.join(themeDir, 'theme.json')), themeDir };
 }

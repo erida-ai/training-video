@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke test of the plugin on this computer: the whole path without Gemini and without cost.
+"""Smoke test of the plugin on this computer: the whole path without the network and without cost.
 
   doctor.py → "by materials": two catalog slides, placeholder silence, stills, render, subtitles
             → "by code": a local page, recording as two roles (h.skip, continues), cards, assemble, subtitles
@@ -130,7 +130,7 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="tv-smoke-")) / "Обучение тест 'смоук'"
     root.mkdir()
     print(f"папка: {root}")
-    # information only: a missing Gemini key is expected here, the smoke test never calls Gemini
+    # information only: the voice may be missing here, the smoke test never calls it (silence instead)
     r = subprocess.run(PY + [str(SKILL / "scripts" / "doctor.py")], capture_output=True)
     print("doctor.py:\n     " + "\n     ".join((r.stdout + r.stderr).decode("utf-8", "replace").strip().splitlines()))
     materials(root)

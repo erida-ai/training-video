@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Checks this computer before a video: tools, the Python command, the project's Gemini key, the state folder.
+"""Checks this computer before a video: tools, the Python command, the voice, the project, the state folder.
 Prints one line per check (OK / ЛИПСВА + how to fix, for this operating system) in Bulgarian, for the agent to relay
 or fix with the person's permission.
 
 Usage: doctor.py [<project>] [--json]     — exit 1 when something required is missing
 """
 import json
-import os
 import shutil
 import subprocess
 import sys
 
-import keystore
 import tvlib
 
 # how to install a tool on this system: macOS Homebrew, Windows winget, Linux apt
@@ -74,25 +72,24 @@ def checks(project_dir=None):
         add("Chromium за рендера", "chromium ok" in txt, txt.strip(), "npx playwright install chromium")
     add("poppler (PDF)", bool(shutil.which("pdftotext")), "има" if shutil.which("pdftotext") else "няма",
         install("poppler"), required=False)
+    probe = f"import sys; sys.path.insert(0, {str(tvlib.VENDOR)!r}); import bgmtts, onnxruntime, numpy; print('bgmtts ok')"
+    ok, txt = run([*py.split(), "-c", probe]) if py else (False, "няма Python")
+    add("Глас (Глас БГ, bgmtts)", ok and "bgmtts ok" in txt, "работи на този компютър; моделите " + ("са в скила" if tvlib.bundled_models() else "(30 MB) се теглят от huggingface.co при първото озвучаване"),
+        f'{py or "python3"} -m pip install {tvlib.tts_install()}')
     try:
         tvlib.HOME.mkdir(parents=True, exist_ok=True)
         add("Папка за състояние", True, str(tvlib.HOME))
     except OSError as e:
         add("Папка за състояние", False, str(e), "задайте TV_HOME към папка с права за запис")
-    wizard = f"key.py setup {project_dir or '<папката на проекта>'}" if keystore.available() else \
-        "задайте GEMINI_API_KEY в средата"
-    if os.environ.get("GEMINI_API_KEY"):
-        add("Gemini ключ", True, "GEMINI_API_KEY от средата — важи за всички проекти, вместо ключа на проекта")
-    elif not project_dir:
-        add("Gemini ключ", False, "не е проверен: кажете папката на проекта (doctor.py <проект>)", wizard)
+    if not project_dir:
+        add("Проект", False, "не е проверен: кажете папката на проекта (doctor.py <проект>)",
+            "key.py note <папката на проекта>", required=False)
     else:
         p = tvlib.read_project(project_dir)
         if not p:
-            add("Gemini ключ", False, "папката още не е проект на training-video", wizard)
-        elif keystore.get(p["id"]):
-            add("Gemini ключ", True, f"проект „{p['name']}“, в {keystore.name()} (key.py check го проверява в Gemini)")
+            add("Проект", False, "папката още не е проект на training-video", f"key.py note {project_dir}", required=False)
         else:
-            add("Gemini ключ", False, f"проект „{p['name']}“ няма ключ на този компютър", wizard)
+            add("Проект", True, f"„{p['name']}“ ({p['path']})")
     return out
 
 
