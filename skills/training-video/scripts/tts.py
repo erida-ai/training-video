@@ -13,6 +13,7 @@ The last log line says voice, speed, gain and length; voices.py reads it.
 """
 import argparse
 import array
+import os
 import re
 import subprocess
 import wave
@@ -40,11 +41,15 @@ def level(pcm):
 
 
 def write_wav(path, pcm):
-    with wave.open(str(path), "wb") as w:
+    """Written beside it first and renamed: a stopped run never leaves half a wav that looks finished."""
+    path = Path(path)
+    part = path.with_name(path.name + ".partial")
+    with wave.open(str(part), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(pcm)
+    os.replace(part, path)
     return len(pcm) / 2 / RATE
 
 

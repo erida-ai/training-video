@@ -54,22 +54,24 @@ def main():
     ids = sorted(x.stem for x in (video / "audio" / "txt").glob("*.txt"))
     if not ids:
         raise SystemExit(f"no lines in {video}/audio/txt — write the script first")
-    print(f"voice: {cfg['voice']} (bgmtts, на този компютър, без цена); speed={float(cfg['speed']):g}; "
-          f"lang={cfg['lang']}", flush=True)
     todo = a.only or (ids[: a.sample] if a.sample else ids)
-    if a.sample:
-        # several lines in parallel would muddle how fast the first one sounds: make the first one first
-        ok = run(video, todo[0])
-        if not ok:
-            raise SystemExit("the first line failed — see its log")
-        todo = todo[1:]
-    if not a.force:
-        todo = [i for i in todo if not fresh(video, i, cfg["voice"], cfg["speed"])]
-    with ThreadPoolExecutor(a.jobs) as pool:
-        list(pool.map(lambda i: run(video, i), todo))
-    if a.sample:
-        print(f"sample ready: {' '.join(str(video / 'audio' / f'{i}.wav') for i in ids[: a.sample])}")
-        return
+    with tvlib.lock(video / "audio" / ".narrate.lock", "озвучаването (narrate.py)"):
+        # only now: printed before the lock, a refused run looked as if the voicing had started
+        print(f"voice: {cfg['voice']} (bgmtts, на този компютър, без цена); speed={float(cfg['speed']):g}; "
+              f"lang={cfg['lang']}", flush=True)
+        if a.sample:
+            # several lines in parallel would muddle how fast the first one sounds: make the first one first
+            ok = run(video, todo[0])
+            if not ok:
+                raise SystemExit("the first line failed — see its log")
+            todo = todo[1:]
+        if not a.force:
+            todo = [i for i in todo if not fresh(video, i, cfg["voice"], cfg["speed"])]
+        with ThreadPoolExecutor(a.jobs) as pool:
+            list(pool.map(lambda i: run(video, i), todo))
+        if a.sample:
+            print(f"sample ready: {' '.join(str(video / 'audio' / f'{i}.wav') for i in ids[: a.sample])}")
+            return
     sys.exit(1 if voices.report(video) else 0)
 
 

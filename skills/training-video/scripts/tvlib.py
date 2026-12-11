@@ -7,6 +7,8 @@ Only Bulgarian: English narration is not offered (there used to be a Gemini back
 A project is the folder Claude Code works in (a product repo, a folder of documents), marked by
 .training-video/project.json {id, name}; a video points at it with video.json "project" — only for the report.
 """
+import contextlib
+import datetime
 import json
 import os
 import sys
@@ -99,6 +101,65 @@ def video_config(video_dir):
     cfg.setdefault("voice", language(cfg["lang"])["voice"])
     cfg.setdefault("speed", 1.0)
     return cfg
+
+
+# ---------- one process per video folder ----------
+
+def pid_alive(pid):
+    """Is the process still running? (os.kill(pid, 0) on Windows would send Ctrl+C, so ask the system there.)"""
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259     # STILL_ACTIVE
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+@contextlib.contextmanager
+def lock(path, what="тази стъпка"):
+    """A lock file with this process's id: a second run in the same folder stops with a clear message instead of
+    writing over the first (an agent that starts a command again while the first one still runs). A lock left by a
+    process that is gone is stale: said in one line and taken over."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            held = load_json_safe(path)
+            if held.get("pid") and held["pid"] != os.getpid() and pid_alive(held["pid"]):
+                raise SystemExit(f"{what} вече върви в тази папка (PID {held['pid']}, от {held.get('started', '?')}) — "
+                                 "изчакайте я да свърши; не пускайте втора")
+            print(f"остаряло заключване (PID {held.get('pid', '?')} вече не работи) — продължавам", flush=True)
+            path.unlink(missing_ok=True)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "started": datetime.datetime.now().isoformat(timespec="seconds")}, f)
+        try:
+            yield
+        finally:
+            if load_json_safe(path).get("pid") == os.getpid():
+                path.unlink(missing_ok=True)
+        return
+    raise SystemExit(f"не можах да заключа {path}")
+
+
+def load_json_safe(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return {}
 
 
 # ---------- projects ----------

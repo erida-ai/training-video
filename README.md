@@ -48,6 +48,7 @@ skills/training-video/
   languages/bg.json      глас по подразбиране, темпо, подсказки за изговора
   scripts/               tvlib (глас, проекти), key (белег на проекта), tts, narrate, voices (проби на гласовете + отчет), stress (ударения), cost, lines, srt, sheets, doctor, extract
   tests/                 smoke.py — целият път без мрежа (слайдове, запис, монтаж, субтитри) за проверка на машина
+                         render_test.py — дълги видеа: предупрежденията на lines.py, рендер по глави (продължаване, --chapters), заключване, OVERFLOW, повреден вход
   deck/                  слайдове → видео: render.cjs, deck.js (анимации), base.css (компоненти), catalog/ (пример за всеки компонент)
   screencast/            запис на уеб приложение като роля: survey.cjs (оглед), record.cjs, product.cjs (адаптер, роли), helpers.cjs, overlay.js, cards.cjs, assemble.py, adapter-template.cjs
 themes/

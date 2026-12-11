@@ -9,7 +9,10 @@ The voice is bgmtts on this computer: there is nobody to listen and nothing to b
 would make the video sound uneven or what is missing — a line made in another voice or speed, no voice yet, a line
 whose pace is far from the others (it was probably made with a different speed). Lines to make again are REDO.
 
-Usage: voices.py [--project <project>]   — samples of both voices in <Документи>/Обучителни видеа/гласове/
+Usage: voices.py [--project <folder>]    — samples of both voices in <Документи>/Обучителни видеа/гласове/
+                                            (no Documents folder, e.g. the claude.ai sandbox: ~/.training-video/гласове/);
+                                            the folder is a project, or a video folder (its video.json "project", if any);
+                                            without it the samples need no project at all
        voices.py <video dir>            — the report; exit 1 when a line has to be generated again
 """
 import argparse
@@ -69,12 +72,23 @@ SAMPLES = ["Здравейте, колеги.",
            "Броят 2+2 е четири, а цената е 310 €."]
 
 
+def samples_dir():
+    docs = Path.home() / "Documents"
+    return docs / "Обучителни видеа" / "гласове" if docs.is_dir() else tvlib.HOME / "гласове"
+
+
 def samples(project=None):
     """A wav for each voice: <Документи>/Обучителни видеа/гласове/<voice>-<date>.wav (a newer list never overwrites)."""
     if project:
-        tvlib.use_project(project)
+        folder = Path(project).resolve()
+        if tvlib.read_project(folder):
+            tvlib.use_project(folder)
+        elif (folder / "video.json").exists():
+            tvlib.video_config(folder)          # takes the video's project, if it names one; the samples need none
+        else:
+            print(f"{folder}: не е проект (няма .training-video/project.json) — пробите се правят и без него")
     text = "\n".join(SAMPLES)
-    d = Path.home() / "Documents" / "Обучителни видеа" / "гласове"
+    d = samples_dir()
     d.mkdir(parents=True, exist_ok=True)
     day = datetime.date.today().isoformat()
     print(f"Гласове на {tvlib.TTS_MODEL}: едни и същи изречения за сравнение (числа, дата, пари).")
@@ -85,7 +99,7 @@ def samples(project=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("video", nargs="?", help="a video folder: the report of its lines")
-    p.add_argument("--project", help="the project the samples belong to")
+    p.add_argument("--project", help="a project or a video folder (optional)")
     a = p.parse_args()
     if a.video:
         sys.exit(1 if report(Path(a.video).resolve()) else 0)
